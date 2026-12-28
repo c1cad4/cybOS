@@ -18,3 +18,5 @@ jobs:
           node-version: '24'
       - name: Test pinned hive reservations and the Telegram preview
         run: python3 cyb.py check-hives
+      - name: Exercise the current farm ledger, both Workers and Sunday delivery
+        run: python3 cyb.py check-farm
