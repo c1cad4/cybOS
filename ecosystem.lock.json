@@ -1,5 +1,15 @@
 {
   "pilots": {
+    "farm": [
+      {
+        "name": "CybCore",
+        "commit": "b012a7c96ef1dfd244518ea96048eee1e2c0b308"
+      },
+      {
+        "name": "ROBOTCYB-ZERO",
+        "commit": "86d1ff834f618d03b124823b890be8f31d6bcedfa09b8bbd89978edb92722b73"
+      }
+    ],
     "hives": [
       {
         "name": "CybCore",

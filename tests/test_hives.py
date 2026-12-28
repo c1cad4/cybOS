@@ -86,3 +86,50 @@ class HivePilotTests(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             self.assertFalse(boot.call_args.args[0].exists())
             self.assertEqual(marker.read_text(), 'my change')
+
+    def test_no_fallback_from_missing_farm_lock_to_earlier_hives(self):
+        with patch('cyb.bootstrap') as fetch, self.assertRaisesRegex(cyb.SetupError, 'farm pilot'):
+            cyb.check_farm(self.home)
+        fetch.assert_not_called()
+
+    def test_valid_length_with_wrong_repository_format_stops_before_fetch(self):
+        bad = [dict(self.core, commit=self.zero['commit']), dict(self.zero, commit=self.core['commit'])]
+        self.lock(bad)
+        with patch('cyb.bootstrap') as fetch, self.assertRaisesRegex(cyb.SetupError, 'SHA-256'):
+            cyb.check_hives(self.home)
+        fetch.assert_not_called()
+
+    @patch('cyb.shutil.which', return_value='node')
+    @patch('cyb.subprocess.check_output', return_value='24\n')
+    def test_current_farm_runs_both_workers_and_handover_checks_without_service_keys(self, *_):
+        with patch('cyb.bootstrap') as boot, patch('cyb.run_command', return_value=0) as run, \
+                patch.dict(os.environ, {'TELEGRAM_BOT_TOKEN': 'test', 'GUARD_TOKEN': 'test',
+                                        'CLOUDFLARE_API_TOKEN': 'test', 'NODE_OPTIONS': 'test'}):
+            self.assertEqual(cyb.main(['--root', str(self.home), 'check-farm']), 0)
+        root, pins = boot.call_args.args
+        self.assertTrue(boot.call_args.kwargs['verify'])
+        lock = json.loads((cyb.REPO_DIR / 'ecosystem.lock.json').read_text())
+        self.assertEqual(pins, lock['pilots']['farm'])
+        self.assertEqual(run.call_count, 5)
+        commands = []
+        for call in run.call_args_list:
+            command, folder = call.args
+            commands.extend(command)
+            self.assertEqual(folder.parent, root)
+            for key in ['TELEGRAM_BOT_TOKEN', 'GUARD_TOKEN', 'CLOUDFLARE_API_TOKEN', 'NODE_OPTIONS']:
+                self.assertNotIn(key, call.kwargs['env'])
+            if command[0] == 'node':
+                self.assertIn('--permission', command)
+                self.assertIn('--allow-fs-read=.', command)
+        for required in ['tests.test_farm_orders', 'test/staging-pilot.test.js', 'test/project-quotes.test.js',
+                         'test/farm-orders.test.js', 'scripts/check-hive-mission.py', 'scripts/check-farm-orders.py']:
+            self.assertIn(required, commands)
+        self.assertFalse(root.exists())
+
+    @patch('cyb.shutil.which', return_value='node')
+    @patch('cyb.subprocess.check_output', return_value='24\n')
+    def test_sunday_failure_stops_farm_pilot_and_cleans_up(self, *_):
+        with patch('cyb.bootstrap') as boot, patch('cyb.run_command', side_effect=[0, 0, 0, 5]) as run:
+            self.assertEqual(cyb.main(['check-farm']), 5)
+            self.assertIn('test/staging-pilot.test.js', run.call_args.args[0])
+            self.assertFalse(boot.call_args.args[0].exists())
