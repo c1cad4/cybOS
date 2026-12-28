@@ -17,6 +17,8 @@ python3 cyb.py test --profile core
 python3 cyb.py run
 ```
 
+**Hive pilot** · Run `python3 cyb.py check-hives` with Node.js 24+ to try two agents requesting five of four available hives. The [simulation](docs/INSTALL.md#проверка-бронирования-ульев) fetches two pinned candidates into temporary directories and uses test inventory.
+
 **Explore first** · Run `python3 cyb.py serve cybOS --port 8004` to browse the project map. For desktop setup use `--profile desktop`, then `python3 cyb.py run CybOS-demo`.
 
 ---

@@ -12,11 +12,13 @@ def validate_pins(rows):
     """Validate the entire lock before starting any filesystem or Git work."""
     names = set()
     for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError('invalid pinned repository')
         name, commit = row.get('name'), row.get('commit')
         if (not isinstance(name, str) or
                 not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', name) or
                 not isinstance(commit, str) or
-                not re.fullmatch(r'[0-9a-f]{40}', commit)):
+                not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', commit)):
             raise ValueError('invalid pinned repository')
         if name.casefold() in names:
             raise ValueError(f'{name}: duplicate pinned repository')
@@ -49,7 +51,8 @@ def bootstrap(root, rows, verify=False):
         # must not leave an incomplete directory that a later run will skip.
         with tempfile.TemporaryDirectory(prefix=f'.{name}-', dir=root) as staging:
             checkout = Path(staging) / name
-            subprocess.run(['git', 'init', str(checkout)], check=True)
+            object_format = 'sha256' if len(commit) == 64 else 'sha1'
+            subprocess.run(['git', 'init', '--object-format=' + object_format, str(checkout)], check=True)
             subprocess.run(['git', '-C', str(checkout), 'remote', 'add', 'origin',
                             f'https://github.com/c1cad4/{name}.git'], check=True)
             subprocess.run(['git', '-C', str(checkout), 'fetch', '--depth=1',
