@@ -110,7 +110,7 @@ class HivePilotTests(unittest.TestCase):
         self.assertTrue(boot.call_args.kwargs['verify'])
         lock = json.loads((cyb.REPO_DIR / 'ecosystem.lock.json').read_text())
         self.assertEqual(pins, lock['pilots']['farm'])
-        self.assertEqual(run.call_count, 5)
+        self.assertEqual(run.call_count, 6)
         commands = []
         for call in run.call_args_list:
             command, folder = call.args
@@ -121,7 +121,7 @@ class HivePilotTests(unittest.TestCase):
             if command[0] == 'node':
                 self.assertIn('--permission', command)
                 self.assertIn('--allow-fs-read=.', command)
-        for required in ['tests.test_farm_orders', 'test/staging-pilot.test.js', 'test/project-quotes.test.js',
+        for required in ['test/agent-room.test.js', 'test/guard.test.js', 'tests.test_farm_orders', 'test/staging-pilot.test.js', 'test/project-quotes.test.js',
                          'test/farm-orders.test.js', 'scripts/check-hive-mission.py', 'scripts/check-farm-orders.py']:
             self.assertIn(required, commands)
         self.assertFalse(root.exists())
@@ -133,3 +133,12 @@ class HivePilotTests(unittest.TestCase):
             self.assertEqual(cyb.main(['check-farm']), 5)
             self.assertIn('test/staging-pilot.test.js', run.call_args.args[0])
             self.assertFalse(boot.call_args.args[0].exists())
+
+    @patch('cyb.shutil.which', return_value='node')
+    @patch('cyb.subprocess.check_output', return_value='24\n')
+    def test_failed_guard_preflight_stops_before_orders_and_cleans_up(self, *_):
+        with patch('cyb.bootstrap'), patch('cyb.run_command', side_effect=[0, 0, 0, 0, 7]) as run:
+            self.assertEqual(cyb.main(['check-farm']), 7)
+            self.assertIn('--test-name-pattern=readiness', run.call_args.args[0])
+            self.assertIn('test/guard.test.js', run.call_args.args[0])
+            self.assertFalse(run.call_args.args[1].parent.exists())

@@ -136,6 +136,8 @@ def check_farm(home=REPO_DIR, *, hives_only=False):
             checks.extend([
                 (zero, [*node_tests, 'test/farm-orders.test.js', 'test/project-quotes.test.js',
                         'test/staging-pilot.test.js']),
+                (zero, [*node_tests, '--test-name-pattern=readiness',
+                        'test/agent-room.test.js', 'test/guard.test.js']),
                 (zero, [*python, 'scripts/check-farm-orders.py', core]),
             ])
         for target, command in checks:
