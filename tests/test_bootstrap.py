@@ -64,6 +64,20 @@ class BootstrapTests(unittest.TestCase):
         self.boot()
         self.assertTrue((self.root / 'component' / 'hello.txt').exists())
 
+    def test_fetches_sha256_commit_from_local_origin_and_verifies_it(self):
+        self.origin = self.base / 'fixture-256'
+        self.run_git(['init', '--object-format=sha256', str(self.origin)])
+        git = ['-C', str(self.origin)]
+        self.run_git([*git, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                      'commit', '--allow-empty', '-m', 'fixture'])
+        commit = self.run_git([*git, 'rev-parse', 'HEAD']).stdout.strip()
+        self.assertEqual(len(commit), 64)
+        pins = [dict(self.pin, commit=commit)]
+        self.boot(pins)
+        self.boot(pins, verify=True)
+        with self.assertRaisesRegex(ValueError, 'differs from lock'):
+            self.boot([dict(self.pin, commit='0' * 64)], verify=True)
+
     def test_existing_changes_are_preserved_even_on_verify_mismatch(self):
         self.boot()
         file = self.root / 'component' / 'hello.txt'

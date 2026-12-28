@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from tools.bootstrap import bootstrap, validate_pins
 
@@ -89,6 +90,60 @@ def python_command(command, target):
             raise SetupError(f'{target.name}: run setup first to create its Python environment')
         return [str(executable), *command[1:]]
     return command
+
+
+def check_hives(home=REPO_DIR):
+    return check_farm(home, hives_only=True)
+
+
+def check_farm(home=REPO_DIR, *, hives_only=False):
+    """Exercise the two pilot revisions without reusing any sibling checkouts."""
+    name = 'hives' if hives_only else 'farm'
+    lock = json.loads((home / 'ecosystem.lock.json').read_text(encoding='utf-8'))
+    pilots = lock.get('pilots')
+    pins = pilots.get(name) if isinstance(pilots, dict) else None
+    if not isinstance(pins, list):
+        raise SetupError(f'Missing {name} pilot pins')
+    validate_pins(pins)
+    formats = {pin['name']: len(pin['commit']) for pin in pins}
+    if formats != {'CybCore': 40, 'ROBOTCYB-ZERO': 64}:
+        raise SetupError(f'Expected CybCore (SHA-1) and ROBOTCYB-ZERO (SHA-256) for {name}')
+
+    # Run the fixtures with a small environment. They need no service credentials.
+    env = {k: os.environ[k] for k in ('PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'TMPDIR') if k in os.environ}
+    node = shutil.which('node')
+    if not node or int(subprocess.check_output(
+            [node, '-p', 'process.versions.node.split(".")[0]'], text=True, env=env)) < 24:
+        raise SetupError(f'Node.js 24 or newer is required for check-{name}')
+    with tempfile.TemporaryDirectory(prefix=f'cybos-{name}-') as folder:
+        root = Path(folder).resolve()
+        bootstrap(root, pins)
+        bootstrap(root, pins, verify=True)
+        core, zero = root / 'CybCore', root / 'ROBOTCYB-ZERO'
+        python = [sys.executable, '-SB']
+        node_tests = [node, '--test', '--test-isolation=none', '--permission', '--allow-fs-read=.']
+        modules = ['tests.test_hive_pilot']
+        pattern = 'hive'
+        if not hives_only:
+            modules.append('tests.test_farm_orders')
+            pattern += '|farm orders preview'
+        checks = [
+            (core, [*python, '-m', 'unittest', *modules]),
+            (zero, [*node_tests, '--test-name-pattern=' + pattern, 'test/integration-audit.test.js']),
+            (zero, [*python, 'scripts/check-hive-mission.py', core]),
+        ]
+        if not hives_only:
+            checks.extend([
+                (zero, [*node_tests, 'test/farm-orders.test.js', 'test/project-quotes.test.js',
+                        'test/staging-pilot.test.js']),
+                (zero, [*python, 'scripts/check-farm-orders.py', core]),
+            ])
+        for target, command in checks:
+            result = run_command(command, target, env=env)
+            if result:
+                return result
+    print(f'PASS {name} simulation with disposable inventory and mocked transports')
+    return 0
 
 
 def setup(root, rows, home=REPO_DIR, build=True):
@@ -195,6 +250,8 @@ def main(argv=None):
     parser.add_argument('--root', type=Path, default=REPO_DIR.parent, help='Directory containing sibling components')
     sub = parser.add_subparsers(dest='action', required=True)
     sub.add_parser('list')
+    sub.add_parser('check-hives', help='Check two pinned agent revisions with disposable hive inventory')
+    sub.add_parser('check-farm', help='Simulate farm orders, agent decisions, quotes and Sunday delivery')
     for action in ('setup', 'doctor', 'test'):
         item = sub.add_parser(action)
         item.add_argument('--profile', choices=(*PROFILES, 'all'), default='core')
@@ -210,6 +267,10 @@ def main(argv=None):
     try:
         if sys.version_info < (3, 12):
             raise SetupError('Python 3.12 or newer is required')
+        if args.action == 'check-hives':
+            return check_hives()
+        if args.action == 'check-farm':
+            return check_farm()
         graph = catalog()
         root = args.root.resolve()
         if args.action == 'list':

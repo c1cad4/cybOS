@@ -1,4 +1,26 @@
 {
+  "pilots": {
+    "farm": [
+      {
+        "name": "CybCore",
+        "commit": "b012a7c96ef1dfd244518ea96048eee1e2c0b308"
+      },
+      {
+        "name": "ROBOTCYB-ZERO",
+        "commit": "86d1ff834f618d03b124823b890be8f31d6bcedfa09b8bbd89978edb92722b73"
+      }
+    ],
+    "hives": [
+      {
+        "name": "CybCore",
+        "commit": "497bbdb1f901d9e2f80913229d0711648bbae457"
+      },
+      {
+        "name": "ROBOTCYB-ZERO",
+        "commit": "f28f50676b1c8e688b87ed2a42be696f2e473f0f217be306296e258b6fbc3e4c"
+      }
+    ]
+  },
   "repositories": [
     {
       "name": "CybOS-demo",
